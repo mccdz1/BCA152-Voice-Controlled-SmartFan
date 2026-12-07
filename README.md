@@ -99,7 +99,7 @@ Pin Configuration & Direct Wiring
 
 ---
 
-Software Architecture & Code
+## Software Architecture & Code
 
 The project is structured for **Visual Studio Code** with the **PlatformIO** extension.
 
