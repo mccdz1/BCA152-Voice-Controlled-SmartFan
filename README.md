@@ -56,7 +56,7 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
 
 ---
 
-### 2. SunFounder 4-Channel Relay Module Header
+### 2. 4-Channel Relay Module Header
 
 ```text
 [Green Jumper Cap] ────► Keep ON (connecting JD-VCC and VCC)
