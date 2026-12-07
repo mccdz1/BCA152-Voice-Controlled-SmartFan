@@ -38,7 +38,7 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
 
 ---
 
-Pin Configuration & Direct Wiring
+### Pin Configuration & Direct Wiring
 
 ### 1. ESP32-S3 Pin Mapping Table
 
@@ -99,7 +99,7 @@ Pin Configuration & Direct Wiring
 
 ---
 
-## Software Architecture & Code
+### Software Architecture & Code
 
 The project is structured for **Visual Studio Code** with the **PlatformIO** extension.
 
@@ -135,7 +135,7 @@ lib_deps =
 
 ---
 
-## ☁️ Cloud & Alexa Integration (Sinric Pro)
+## Cloud & Alexa Integration (Sinric Pro)
 
 1. **Sinric Pro Account:** Create a free account at [https://portal.sinric.pro](https://portal.sinric.pro).
 2. **Device Creation:**
@@ -148,7 +148,7 @@ lib_deps =
 
 ---
 
-## 🧪 Live Verification & Testing Results
+## Live Verification & Testing Results
 
 ### Test 1: Physical Push Button Actuation $\rightarrow$ Cloud Sync
 
@@ -196,7 +196,7 @@ lib_deps =
 
 ---
 
-## 🚀 How to Run the Software
+## How to Run the Software
 
 1. Clone this repository:
    ```bash
@@ -209,7 +209,3 @@ lib_deps =
 6. Click the **Serial Monitor (`🔌`)** button to view live telemetry at `115200` baud.
 
 ---
-
-## 👤 Author
-* **Michael Cadiz**
-* Course: BCA152 - Internet of Things
