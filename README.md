@@ -25,7 +25,7 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
 
 ---
 
-Hardware Requirements (Direct Setup)
+### Hardware Requirements (Direct Setup)
 
 | Qty | Component | Specification / Description | Purpose in Lab |
 | :---: | :--- | :--- | :--- |
