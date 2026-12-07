@@ -99,7 +99,7 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
 
 ---
 
-### Software Architecture & Code
+### 4. Software Architecture & Code
 
 The project is structured for **Visual Studio Code** with the **PlatformIO** extension.
 
