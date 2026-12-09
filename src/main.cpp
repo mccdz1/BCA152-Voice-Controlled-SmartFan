@@ -6,8 +6,8 @@
 // =====================================================================
 // 1. ENTER YOUR WI-FI & SINRIC PRO CREDENTIALS HERE
 // =====================================================================
-#define WIFI_SSID       "Carolynternet"
-#define WIFI_PASS       "FRee5Gwifi09916036290!!!"
+#define WIFI_SSID       "Wizmaster"
+#define WIFI_PASS       "mikrotikteknikal"
 #define APP_KEY         "44b8324c-2d04-4e55-b720-f201ed219b5f"
 #define APP_SECRET      "d4d28f49-1e98-4525-9b58-a466d02bd052-06e8c931-3ad6-424a-acc9-c67b6022fae1"
 #define FAN_DEVICE_ID   "6accc1801a22f0aaee65a267"

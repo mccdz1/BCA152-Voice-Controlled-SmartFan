@@ -56,19 +56,24 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
 
 ---
 
-### 2. 4-Channel Relay Module Header
+### 2. 4-Channel Relay Module Header (`JD-VCC` & `VCC`)
+
+* **`JD-VCC`** powers the **5V relay coils** (required for the mechanical "click" sound).
+* **`VCC`** powers the **optocoupler LEDs and `IN1–IN4` status LEDs**.
 
 ```text
-[Green Jumper Cap] ────► Keep ON (connecting JD-VCC and VCC)
+[Green Jumper Cap] ────► Keep ON (bridges JD-VCC and VCC for single 5V supply)
 
 6-Pin Header:
-  ├── Pin 1 (Bottom, near logo) : GND   ──► Connect directly to ESP32-S3 GND
+  ├── Pin 1 (Bottom, near logo) : GND   ──► Connect to Shared Breadboard (-) GND Rail
   ├── Pin 2                    : IN1   ──► Connect directly to ESP32-S3 GPIO 16 (Low 33%)
   ├── Pin 3                    : IN2   ──► Connect directly to ESP32-S3 GPIO 17 (Normal 66%)
   ├── Pin 4                    : IN3   ──► Connect directly to ESP32-S3 GPIO 18 (High 100%)
   ├── Pin 5                    : IN4   ──► Leave EMPTY (unused)
-  └── Pin 6 (Top, near jumper)  : VCC   ──► Connect directly to ESP32-S3 5V (or VIN) pin
+  └── Pin 6 (Top, near jumper)  : VCC   ──► Connect to 5V (ESP32-S3 5V pin, or auxiliary ESP32-WROOM VN/VIN 5V rail)
 ```
+
+> **Note on Alternative 5V Power (`VN` / `VIN`):** If using an auxiliary **ESP32-WROOM** `VN` (`VIN`) pin to supply 5V to `JD-VCC`/`VCC` instead of the ESP32-S3 `5V` pin, **you MUST connect a shared `GND` jumper wire between the ESP32-WROOM `GND`, ESP32-S3 `GND`, and Relay `GND`**.
 
 ---
 
@@ -81,20 +86,20 @@ This project transforms a conventional 3-speed desk/standing fan into an intelli
                +───────────────────────+
                |     ESP32-S3 BOARD    |
                |                       |
-               |  5V (VIN) ────────────┼──────────► Relay VCC
-               |  GND ─────────────────┼──────────► Relay GND
+               |  5V (or Aux 5V VN) ───┼──────────► Relay VCC + JD-VCC
+               |  GND ─────────────────┼──────┬───► Relay GND (Common Ground)
                |                       |      │
                |  GPIO 16 ─────────────┼──────┼───► Relay IN1 (Low Speed)
                |  GPIO 17 ─────────────┼──────┼───► Relay IN2 (Normal Speed)
                |  GPIO 18 ─────────────┼──────┼───► Relay IN3 (High Speed)
                |                       |      │
-               |  GPIO 4 ──[Btn 0]─────┼──────┤     (Stop: 0%)
-               |  GPIO 5 ──[Btn 1]─────┼──────┤     (Low: 33%)
-               |  GPIO 6 ──[Btn 2]─────┼──────┤     (Normal: 66%)
-               |  GPIO 7 ──[Btn 3]─────┼──────┤     (High: 100%)
+               |  GPIO 4 ──[Btn 0]─────┼──────┤     (Stop: 0%  - Diagonal Legs)
+               |  GPIO 5 ──[Btn 1]─────┼──────┤     (Low: 33%  - Diagonal Legs)
+               |  GPIO 6 ──[Btn 2]─────┼──────┤     (Med: 66%  - Diagonal Legs)
+               |  GPIO 7 ──[Btn 3]─────┼──────┤     (High: 100%- Diagonal Legs)
                +───────────────────────+      │
                                               ▼
-                                    (All tied to GND)
+                                    (All tied to Shared GND)
 ```
 
 ---
