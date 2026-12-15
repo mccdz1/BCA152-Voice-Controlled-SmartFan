@@ -1,13 +1,13 @@
-#include <Arduino.h>
+#include <Esp.h>
 #include <WiFi.h>
 #include <SinricPro.h>
-#include <SinricProDimSwitch.h>
+#include <SinricProFan.h>
 
 // =====================================================================
 // 1. ENTER YOUR WI-FI & SINRIC PRO CREDENTIALS HERE
 // =====================================================================
-#define WIFI_SSID       "Wizmaster"
-#define WIFI_PASS       "mikrotikteknikal"
+#define WIFI_SSID       "Carolynternet"
+#define WIFI_PASS       "FRee5Gwifi09916036290!!!"
 #define APP_KEY         "44b8324c-2d04-4e55-b720-f201ed219b5f"
 #define APP_SECRET      "d4d28f49-1e98-4525-9b58-a466d02bd052-06e8c931-3ad6-424a-acc9-c67b6022fae1"
 #define FAN_DEVICE_ID   "6accc1801a22f0aaee65a267"
@@ -36,6 +36,11 @@
 int currentPowerLevel = 0;
 bool cloudConnected = false;
 bool sinricStarted = false;
+bool pendingPowerStateSync = false;
+bool pendingPowerLevelSync = false;
+unsigned long lastPowerStateSentAt = 0;
+unsigned long lastPowerLevelSentAt = 0;
+unsigned long lastCloudAttemptAt = 0;
 
 // Helper to print to BOTH USB-C ports (UART0 and Native USB) on ESP32-S3
 void logPrintln(const String &msg) {
@@ -86,6 +91,7 @@ bool onPowerState(const String &deviceId, bool &state) {
   } else if (currentPowerLevel == 0) {
     apphw_set_state(33); // Start at Low speed (33%) when turned ON
   }
+  pendingPowerLevelSync = true;
   return true;
 }
 
@@ -106,19 +112,42 @@ bool onAdjustPowerLevel(const String &deviceId, int &levelDelta) {
   return true;
 }
 
-// Publish state to Cloud when a physical button is pressed on the breadboard
+// Queue state update to Cloud when a physical button is pressed on the breadboard
 void appcloud_publish(int val) {
   apphw_set_state(val);
 
-  if (WiFi.status() == WL_CONNECTED && cloudConnected) {
-    SinricProDimSwitch &myFan = SinricPro[FAN_DEVICE_ID];
-    myFan.sendPowerStateEvent(currentPowerLevel > 0);
-    if (currentPowerLevel > 0) {
-      myFan.sendPowerLevelEvent(currentPowerLevel);
+  pendingPowerStateSync = true;
+  pendingPowerLevelSync = true;
+
+  if (WiFi.status() != WL_CONNECTED || !cloudConnected) {
+    logPrintln(String("[LOCAL] Relay updated to ") + String(currentPowerLevel) + "% (Cloud offline - will sync when online)");
+  }
+}
+
+// Safely send queued PowerState and PowerLevel events respecting SinricPro's 1s EventLimiter
+void processCloudSync() {
+  if (!cloudConnected || SinricPro.getTimestamp() == 0) return;
+
+  unsigned long now = millis();
+  SinricProDimSwitch &myFan = SinricPro[FAN_DEVICE_ID];
+
+  if (pendingPowerStateSync && (now - lastPowerStateSentAt >= 1100) && (now - lastCloudAttemptAt >= 300)) {
+    lastCloudAttemptAt = now;
+    if (myFan.sendPowerStateEvent(currentPowerLevel > 0)) {
+      pendingPowerStateSync = false;
+      lastPowerStateSentAt = now;
+      logPrintln(String("[CLOUD] Synced PowerState: ") + (currentPowerLevel > 0 ? "ON" : "OFF"));
     }
-    logPrintln(String("[CLOUD] Published reported powerlevel: ") + String(currentPowerLevel) + "%");
-  } else {
-    logPrintln(String("[LOCAL] Relay updated to ") + String(currentPowerLevel) + "% (Cloud offline)");
+    return; // Space out PowerState and PowerLevel frames by >=300ms
+  }
+
+  if (pendingPowerLevelSync && !pendingPowerStateSync && (now - lastPowerLevelSentAt >= 1100) && (now - lastCloudAttemptAt >= 300)) {
+    lastCloudAttemptAt = now;
+    if (myFan.sendPowerLevelEvent(currentPowerLevel)) {
+      pendingPowerLevelSync = false;
+      lastPowerLevelSentAt = now;
+      logPrintln(String("[CLOUD] Synced PowerLevel: ") + String(currentPowerLevel) + "%");
+    }
   }
 }
 
@@ -160,6 +189,8 @@ void startSinricPro() {
 
   SinricPro.onConnected([]() {
     cloudConnected = true;
+    pendingPowerStateSync = true;
+    pendingPowerLevelSync = true;
     logPrintln("[CLOUD] >>> Connected to Sinric Pro & Alexa Ready! <<<");
   });
   SinricPro.onDisconnected([]() {
@@ -238,6 +269,7 @@ void loop() {
       startSinricPro();
     }
     SinricPro.handle();
+    processCloudSync();
   }
 
   // Print a live heartbeat every 5 seconds
