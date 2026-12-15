@@ -28,18 +28,15 @@
 // =====================================================================
 // 3. RELAY TRIGGER LOGIC (Active-LOW for SunFounder 4-Channel Module)
 // =====================================================================
-// Most optocoupler relay modules (like SunFounder 4-Relay) turn ON on LOW (0V).
-// If using an Active-HIGH relay module, swap LOW and HIGH below.
 #define RELAY_ON    LOW
 #define RELAY_OFF   HIGH
 
 int currentPowerLevel = 0;
 bool cloudConnected = false;
 bool sinricStarted = false;
+bool lastReportedPowerState = false;
 bool pendingPowerStateSync = false;
 bool pendingPowerLevelSync = false;
-unsigned long lastPowerStateSentAt = 0;
-unsigned long lastPowerLevelSentAt = 0;
 unsigned long lastCloudAttemptAt = 0;
 
 // Helper to print to BOTH USB-C ports (UART0 and Native USB) on ESP32-S3
@@ -48,7 +45,7 @@ void logPrintln(const String &msg) {
   Serial0.println(msg);
 }
 
-// Normalize user percentage input to 0, 33, 66, or 100 (Page 15 of Lab Manual)
+// Normalize user percentage input to 0, 33, 66, or 100
 int update_power(int power_level) {
   if (power_level <= 0)  return 0;
   if (power_level <= 33) return 33;
@@ -91,11 +88,12 @@ bool onPowerState(const String &deviceId, bool &state) {
   } else if (currentPowerLevel == 0) {
     apphw_set_state(33); // Start at Low speed (33%) when turned ON
   }
+  lastReportedPowerState = state;
   pendingPowerLevelSync = true;
   return true;
 }
 
-// Handle Alexa "SetPowerLevel" directives (e.g. "Alexa, set Smart Fan to 50%")
+// Handle Alexa / Sinric Pro "SetPowerLevel" directives (e.g. "Alexa, set Smart Fan to 50%")
 bool onPowerLevel(const String &deviceId, int &powerLevel) {
   logPrintln(String("[ALEXA] SetPowerLevel Directive: ") + String(powerLevel) + "%");
   apphw_set_state(powerLevel);
@@ -116,7 +114,10 @@ bool onAdjustPowerLevel(const String &deviceId, int &levelDelta) {
 void appcloud_publish(int val) {
   apphw_set_state(val);
 
-  pendingPowerStateSync = true;
+  bool newPowerState = (currentPowerLevel > 0);
+  if (newPowerState != lastReportedPowerState) {
+    pendingPowerStateSync = true;
+  }
   pendingPowerLevelSync = true;
 
   if (WiFi.status() != WL_CONNECTED || !cloudConnected) {
@@ -124,28 +125,30 @@ void appcloud_publish(int val) {
   }
 }
 
-// Safely send queued PowerState and PowerLevel events respecting SinricPro's 1s EventLimiter
+// Safely send queued PowerState and PowerLevel events respecting SinricPro's rate limiter
 void processCloudSync() {
   if (!cloudConnected || SinricPro.getTimestamp() == 0) return;
 
   unsigned long now = millis();
-  SinricProDimSwitch &myFan = SinricPro[FAN_DEVICE_ID];
+  if (now - lastCloudAttemptAt < 1500) return; // Global 1.5s rate limit guard
 
-  if (pendingPowerStateSync && (now - lastPowerStateSentAt >= 1100) && (now - lastCloudAttemptAt >= 300)) {
+  SinricProFan &myFan = SinricPro[FAN_DEVICE_ID];
+
+  if (pendingPowerStateSync) {
     lastCloudAttemptAt = now;
-    if (myFan.sendPowerStateEvent(currentPowerLevel > 0)) {
+    bool stateToSend = (currentPowerLevel > 0);
+    if (myFan.sendPowerStateEvent(stateToSend)) {
       pendingPowerStateSync = false;
-      lastPowerStateSentAt = now;
-      logPrintln(String("[CLOUD] Synced PowerState: ") + (currentPowerLevel > 0 ? "ON" : "OFF"));
+      lastReportedPowerState = stateToSend;
+      logPrintln(String("[CLOUD] Synced PowerState: ") + (stateToSend ? "ON" : "OFF"));
     }
-    return; // Space out PowerState and PowerLevel frames by >=300ms
+    return;
   }
 
-  if (pendingPowerLevelSync && !pendingPowerStateSync && (now - lastPowerLevelSentAt >= 1100) && (now - lastCloudAttemptAt >= 300)) {
+  if (pendingPowerLevelSync) {
     lastCloudAttemptAt = now;
     if (myFan.sendPowerLevelEvent(currentPowerLevel)) {
       pendingPowerLevelSync = false;
-      lastPowerLevelSentAt = now;
       logPrintln(String("[CLOUD] Synced PowerLevel: ") + String(currentPowerLevel) + "%");
     }
   }
@@ -182,7 +185,7 @@ void startSinricPro() {
   if (sinricStarted) return;
   sinricStarted = true;
 
-  SinricProDimSwitch &myFan = SinricPro[FAN_DEVICE_ID];
+  SinricProFan &myFan = SinricPro[FAN_DEVICE_ID];
   myFan.onPowerState(onPowerState);
   myFan.onPowerLevel(onPowerLevel);
   myFan.onAdjustPowerLevel(onAdjustPowerLevel);
