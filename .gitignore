@@ -3,3 +3,12 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Device credentials and local-only files
+include/secrets.h
+src/secrets.h
+.env
+.env.*
+.DS_Store
+.vscode/*.log
+*.log

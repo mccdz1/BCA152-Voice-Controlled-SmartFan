@@ -3,16 +3,8 @@
 #include <SinricPro.h>
 #include <SinricProFan.h>
 
-// =====================================================================
-// 1. ENTER YOUR WI-FI & SINRIC PRO CREDENTIALS HERE
-// =====================================================================
-#define WIFI_SSID       "Carolynternet"
-#define WIFI_PASS       "FRee5Gwifi09916036290!!!"
-#define APP_KEY         "44b8324c-2d04-4e55-b720-f201ed219b5f"
-#define APP_SECRET      "d4d28f49-1e98-4525-9b58-a466d02bd052-06e8c931-3ad6-424a-acc9-c67b6022fae1"
-#define FAN_DEVICE_ID   "6accc1801a22f0aaee65a267"
+#include "fan_config.h"
 
-// =====================================================================
 // 2. ESP32-S3 N16R8 SAFE GPIO PIN DEFINITIONS
 // =====================================================================
 #define APP_BTN0    4   // Stop Button (0%)
@@ -231,20 +223,13 @@ void setup() {
   digitalWrite(APP_OE, HIGH);
   apphw_set_state(0);
 
-  // Scan 2.4GHz Wi-Fi networks so we can verify the exact SSID
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect();
-  delay(100);
-  // Set TX power to 8.5dBm (fixes ESP32-S3 N16R8 Wi-Fi connection stability)
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-
-  logPrintln("[WIFI] Scanning nearby 2.4GHz Wi-Fi networks...");
-  int n = WiFi.scanNetworks();
-  for (int i = 0; i < n; i++) {
-    logPrintln(String("  Found 2.4GHz Wi-Fi: \"") + WiFi.SSID(i) + "\" (" + String(WiFi.RSSI(i)) + " dBm)");
+  if (!cloudConfigured()) {
+    logPrintln("[LOCAL] Offline buttons enabled. Cloud settings are empty.");
+    return;
   }
-
-  logPrintln(String("\r\n[WIFI] Connecting to \"") + WIFI_SSID + "\"...");
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
 
   unsigned long startAttempt = millis();
@@ -259,12 +244,13 @@ void setup() {
     logPrintln(String("\r\n[WIFI] Connected! IP: ") + WiFi.localIP().toString());
     startSinricPro();
   } else {
-    logPrintln("\r\n[WIFI] Still connecting in background (check 2.4GHz Wi-Fi list above)...");
+    logPrintln("\r\n[WIFI] Still connecting in background...");
   }
 }
 
 void loop() {
   checkButtons();
+  if (!cloudConfigured()) { delay(5); return; }
 
   if (WiFi.status() == WL_CONNECTED) {
     if (!sinricStarted) {
