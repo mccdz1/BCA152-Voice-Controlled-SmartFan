@@ -1,84 +1,216 @@
-# BCA152 Project 3 · Voice-Controlled Smart Fan
+# BCA152: Voice-Controlled Smart Fan (ESP32-S3 & Alexa)
 
-One ESP32 selects **Stop, Low, Normal or High**. Use the four buttons locally or send a percentage through Alexa and Sinric Pro. Start with the software simulator. Later, use three LEDs to show which speed the controller selects.
+An IoT-enabled Voice-Controlled Smart Fan breadboard prototype developed for **BCA152** (based on Chapter 12 of *Internet of Things with ESP32* by Packt Publishing). 
 
-[Printable parts list, pinouts and wiring diagrams (PDF)](docs/wiring.pdf) · [VS Code workspace](Project%203%20-%20Smart%20Fan.code-workspace) · [GPIO definitions](include/fan_pins.h)
+This project transforms a conventional 3-speed desk/standing fan into an intelligent smart appliance controllable via physical push buttons, the **Amazon Alexa** mobile app/Echo device, and real-time cloud synchronization.
 
-> **Low-voltage demo only.** Leave all relay contacts (COM, NO, NC) empty. Keep mains wiring and AC fans off the breadboard. The software delay cannot detect a stuck relay or make a motor circuit safe.
+---
 
-## Try it without hardware
+* **4 Discrete Fan Operating Modes:**
+  * **STOP / OFF (0%):** All speed relays de-energized.
+  * **LOW Speed (33%):** Relay 1 (K1) energized.
+  * **NORMAL Speed (66%):** Relay 2 (K2) energized.
+  * **HIGH Speed (100%):** Relay 3 (K3) energized.
+* **Speed Normalization Engine:** Automatically normalizes arbitrary user voice percentages to the defined discrete speed tiers ($0\%, 33\%, 66\%, 100\%$) matching lab specification.
+* **Streamlined Direct Hardware Design:** 
+  * Powered completely through a **single USB-C cable** (using the ESP32-S3's `5V` / `VIN` bus to drive the relay coils).
+  * Direct GPIO-to-relay connections (no external MB102 power brick or logic level converter required).
+* **Physical Tactile Push Buttons:** 4 momentary breadboard buttons with software debounce (250 ms) and ESP32 internal pull-up resistors (`INPUT_PULLUP`).
+* **Active-LOW Relay Control with Anti-Glitch Booting:** Specifically configured for the **SunFounder 4-Channel 5V Relay Module**; pre-initializes pins to `OFF` prior to enabling `OUTPUT` to prevent relay clicking during microcontroller startup.
+* **Bidirectional Cloud Synchronization:**
+  * Physical button presses immediately actuate the relays and publish the updated state to the cloud.
+  * Alexa voice commands instantly actuate the relays and provide real-time status feedback.
+* **100% Free Cloud Architecture (No AWS Credit Card Needed):** Utilizes **Sinric Pro** IoT WebSocket bridge linked directly to the official **Amazon Alexa Smart Home Skill**.
+* **ESP32-S3 Safe Pin Mapping:** Specifically designed for the **ESP32-S3 N16R8** development board, carefully avoiding the internally reserved Octal PSRAM and SPI Flash pins (`GPIO 26–37`).
 
-1. Open `Project 3 - Smart Fan.code-workspace` in VS Code.
-2. Choose **Terminal → Run Task → Project 3 - Simulate fan (no board)**.
-3. Enter `low`, `50`, `high` and `off`, pressing Return after each. Expect K1, K2, K3, then all off. Type `q` to quit.
-4. Run **Project 3 - Run controller tests** to check the speed ranges, button handling, Stop, switching delay and timer rollover.
+---
 
-The simulator and tests share [the controller](include/fan_control.h) with the ESP32. They need a POSIX shell and a C++11 compiler, available with the macOS Command Line Tools. They run locally without a board or account.
+### Hardware Components
 
-```sh
-sh tools/run.sh simulate
-sh tools/run.sh test
+| Qty | Component | Specification / Description | Purpose in Lab |
+| :---: | :--- | :--- | :--- |
+| **1** | **ESP32-S3 DevKit** | ESP32-S3 N16R8 (16MB Flash, 8MB Octal PSRAM) | Central IoT controller & Wi-Fi client |
+| **1** | **4-Channel Relay Module** | SunFounder 5V DC Relay Module with Optocouplers | Acts as the fan speed switches (Active-LOW) |
+| **4** | **Tactile Push Buttons** | 4-pin momentary tactile switches | Speed buttons: Stop, Low, Normal, High |
+| **1** | **Solderless Breadboard** | 830 tie-point full-size breadboard | Component prototyping |
+| **12** | **Jumper Wires** | Assorted Male-to-Male (M-M) and Male-to-Female (M-F) | Circuit connections |
+| **1** | **USB-C Cable** | Data-capable USB-C cable | Supplies power and serial telemetry from PC |
+
+---
+
+### Pin Configuration & Direct Wiring
+
+### 1. ESP32-S3 Pin Mapping Table
+
+| Function | ESP32-S3 Pin | Connected Component | Circuit Note |
+| :--- | :---: | :--- | :--- |
+| **Relay Power (5V)** | **`5V` (or `VIN`)** | Relay Header Pin 6 (`VCC`) | Supplies 5V from USB bus to relay coils |
+| **Power Ground** | **`GND`** | Relay Header Pin 1 (`GND`) | Shared system ground |
+| **Relay 1 (Low Speed)** | **`GPIO 16`** | Relay Header Pin 2 (`IN1`) | Triggers Relay K1 (Active-LOW) |
+| **Relay 2 (Normal Speed)** | **`GPIO 17`** | Relay Header Pin 3 (`IN2`) | Triggers Relay K2 (Active-LOW) |
+| **Relay 3 (High Speed)** | **`GPIO 18`** | Relay Header Pin 4 (`IN3`) | Triggers Relay K3 (Active-LOW) |
+| **Button 0 (Stop / 0%)** | **`GPIO 4`** | Push Button 0 | Connects diagonally between GPIO 4 and GND |
+| **Button 1 (Low / 33%)** | **`GPIO 5`** | Push Button 1 | Connects diagonally between GPIO 5 and GND |
+| **Button 2 (Normal / 66%)** | **`GPIO 6`** | Push Button 2 | Connects diagonally between GPIO 6 and GND |
+| **Button 3 (High / 100%)** | **`GPIO 7`** | Push Button 3 | Connects diagonally between GPIO 7 and GND |
+
+---
+
+### 2. 4-Channel Relay Module Header (`JD-VCC` & `VCC`)
+
+* **`JD-VCC`** powers the **5V relay coils** (required for the mechanical "click" sound).
+* **`VCC`** powers the **optocoupler LEDs and `IN1–IN4` status LEDs**.
+
+```text
+[Green Jumper Cap] ────► Keep ON (bridges JD-VCC and VCC for single 5V supply)
+
+6-Pin Header:
+  ├── Pin 1 (Bottom, near logo) : GND   ──► Connect to Shared Breadboard (-) GND Rail
+  ├── Pin 2                    : IN1   ──► Connect directly to ESP32-S3 GPIO 16 (Low 33%)
+  ├── Pin 3                    : IN2   ──► Connect directly to ESP32-S3 GPIO 17 (Normal 66%)
+  ├── Pin 4                    : IN3   ──► Connect directly to ESP32-S3 GPIO 18 (High 100%)
+  ├── Pin 5                    : IN4   ──► Leave EMPTY (unused)
+  └── Pin 6 (Top, near jumper)  : VCC   ──► Connect to 5V (ESP32-S3 5V pin, or auxiliary ESP32-WROOM VN/VIN 5V rail)
 ```
 
-## Choose one board
+> **Note on Alternative 5V Power (`VN` / `VIN`):** If using an auxiliary **ESP32-WROOM** `VN` (`VIN`) pin to supply 5V to `JD-VCC`/`VCC` instead of the ESP32-S3 `5V` pin, **you MUST connect a shared `GND` jumper wire between the ESP32-WROOM `GND`, ESP32-S3 `GND`, and Relay `GND`**.
 
-The default **wroom** build uses a 4 MB ESP32-WROOM-32 DevKit with GPIO16 and GPIO17 available. It has enough pins for the entire project. The **s3** build supports an ESP32-S3-DevKitC-1 N16R8. Both use the same three outputs.
+---
 
-| Button | Requested level | Result | WROOM GPIO | S3 GPIO | Other switch terminal |
-| --- | --- | --- | ---: | ---: | --- |
-| Stop | 0% | All off | 32 | 4 | GND |
-| Low | 1–33% | K1 at 33% | 33 | 5 | GND |
-| Normal | 34–66% | K2 at 66% | 25 | 6 | GND |
-| High | 67–100% | K3 at 100% | 26 | 7 | GND |
+### 3. Circuit Schematic (Direct USB-Powered Architecture)
 
-| Output | GPIO on either board | First test | Later relay test |
-| --- | ---: | --- | --- |
-| K1 Low | 16 | LED 1 | Q1 → IN1 |
-| K2 Normal | 17 | LED 2 | Q2 → IN2 |
-| K3 High | 21 | LED 3 | Q3 → IN3 |
-
-Use the printed GPIO labels. WROOM **VN is GPIO39**, an input. Leave VN and VIN unused. The WROOM wiring assumes GPIO16 and GPIO17 are free, which excludes WROVER boards that reserve them for PSRAM. See Espressif's [ESP32-DevKitC guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) and [S3-DevKitC-1 guide](https://docs.espressif.com/projects/esp-idf/en/v4.4.3/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html).
-
-## Parts and first assembly
-
-| Stage | Materials |
-| --- | --- |
-| Base | 1 development board from the table, 1 USB data cable, 1 full-size 830-point breadboard, 4 normally open momentary buttons, about 30 male-to-male and male-to-female jumpers |
-| LED check | 3 LEDs and 3 × 330 Ω resistors, one per LED |
-| Relay check in place of LEDs | 1 four-channel, 5 V, active-low optocoupled relay module that releases with an open input, 1 regulated 5 V 1 A supply with breakout, 3 × 2N3904 NPN transistors, 3 × 680 Ω and 3 × 10 kΩ resistors. Use ¼ W resistors. |
-| Optional voice control | 2.4 GHz Wi-Fi, Sinric Pro account, Alexa app or Echo. The phone or Echo handles speech. |
-
-**Disconnect power before changing wires.** Place each button across the breadboard gap. Use two contacts that connect only when pressed. Wire one to the button GPIO and one to GND. The firmware enables internal pull-ups.
-
-**LED check.** Leave the relay module disconnected. Wire each output GPIO through its own 330 Ω resistor to an LED anode (+). Connect each cathode (−) to GND. Power the ESP32 over USB. Verify all LEDs start off and each speed lights only its own LED. Stop or pressing two buttons together should extinguish all LEDs. Release all buttons before trying again. The controller waits 250 ms with all outputs off between different speeds.
-
-**Relay check.** With both supplies off, replace each LED circuit with the driver on page 2 of the PDF. Wire the GPIO through 680 Ω to the transistor base. Add 10 kΩ from base to ground. The emitter goes to shared GND and the collector goes to the matching IN pin. For the [onsemi TO-92 2N3904](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf), pin 1 is emitter, 2 base and 3 collector. Check the orientation of the actual part.
-
-Power the ESP32 via USB. Feed external regulated +5 V to relay VCC only. Join supply negative, relay GND and ESP32 GND. Leave the positive rails separate and keep 5 V off every GPIO. Use a VCC/JD-VCC jumper only when the module supports single-supply operation. The transistor pulls the corresponding relay input LOW when its GPIO is HIGH. Leave IN4 unused. Check the [relay module schematic](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5773/TS0011%20DATASHEET.pdf) against the actual board before use.
-
-With all contacts empty, verify that startup and Stop leave every relay released. Check that each speed activates only its matching channel. Disconnect power if any other channel activates.
-
-## Compile in VS Code
-
-Install the PlatformIO IDE extension. Use **Terminal → Run Build Task** for WROOM, or **Terminal → Run Task → Project 3 - Build S3** for the S3. These tasks only build. In a PlatformIO shell, run the command for your board.
-
-```sh
-pio run -e wroom
-pio run -e s3
+```text
+                  [Laptop USB-C Cable]
+                           │
+                           ▼
+               +───────────────────────+
+               |     ESP32-S3 BOARD    |
+               |                       |
+               |  5V (or Aux 5V VN) ───┼──────────► Relay VCC + JD-VCC
+               |  GND ─────────────────┼──────┬───► Relay GND (Common Ground)
+               |                       |      │
+               |  GPIO 16 ─────────────┼──────┼───► Relay IN1 (Low Speed)
+               |  GPIO 17 ─────────────┼──────┼───► Relay IN2 (Normal Speed)
+               |  GPIO 18 ─────────────┼──────┼───► Relay IN3 (High Speed)
+               |                       |      │
+               |  GPIO 4 ──[Btn 0]─────┼──────┤     (Stop: 0%  - Diagonal Legs)
+               |  GPIO 5 ──[Btn 1]─────┼──────┤     (Low: 33%  - Diagonal Legs)
+               |  GPIO 6 ──[Btn 2]─────┼──────┤     (Med: 66%  - Diagonal Legs)
+               |  GPIO 7 ──[Btn 3]─────┼──────┤     (High: 100%- Diagonal Legs)
+               +───────────────────────+      │
+                                              ▼
+                                    (All tied to Shared GND)
 ```
 
-When ready for hardware, select the matching environment in PlatformIO before uploading. The serial monitor uses 115200 baud. It reports commanded speed and output selection every five seconds and on changes. It cannot sense physical relay movement.
+---
 
-**Existing S3 builds.** The old `esp32-s3-devkitc-1` environment retains the original active-low GPIO16/17/18 outputs and GPIO15 enable. Disconnect the original relay harness before changing firmware. Use only `wroom` or `s3` for the LED and transistor circuits above. Their output polarity differs from the original.
+### 4. Software Architecture & Code
 
-## Add voice control later
+The project is structured for **Visual Studio Code** with the **PlatformIO** extension.
 
-1. Verify local buttons and LEDs first. The blank settings template keeps Wi-Fi off.
-2. In Sinric Pro, set up **Smart Fan** with Power and Power Level support. The firmware uses [SinricProFan](https://github.com/sinricpro/esp8266-esp32-sdk/blob/master/src/SinricProFan.h).
-3. Copy `include/secrets.example.h` to `include/secrets.h`. Fill in all five values locally with fresh Wi-Fi and Sinric Pro settings. Git ignores the private file. Keep the template blank.
-4. Rebuild and upload the correct profile. Check for the Sinric Pro connection message in the serial monitor. Link the Sinric Pro skill in Alexa and discover Smart Fan.
-5. Try “Alexa, set Smart Fan to 50 percent.” Only K2 should activate. Then say “Alexa, turn off Smart Fan.” All channels should release.
+### Directory Structure
+```text
+BCA152-Voice-Controlled-SmartFan/
+├── .gitignore
+├── platformio.ini
+├── README.md
+└── src/
+    └── main.cpp
+```
 
-The simulator checks control logic. Physical outputs, network connectivity and voice commands require separate testing.
+### `platformio.ini`
+```ini
+[env:esp32-s3-devkitc-1]
+platform = espressif32
+board = esp32-s3-devkitc-1
+framework = arduino
+monitor_speed = 115200
+monitor_rts = 0
+monitor_dtr = 0
 
-Based on the BCA152 Chapter 12 ESP32 smart fan exercise from Packt Publishing.
+build_flags =
+    -DARDUINO_USB_MODE=1
+    -DARDUINO_USB_CDC_ON_BOOT=1
+
+lib_deps =
+    sinricpro/SinricPro @ ^3.1.1
+    bblanchon/ArduinoJson @ ^7.0.4
+    links2004/WebSockets @ ^2.4.1
+```
+
+---
+
+## 5. Cloud & Alexa Integration (Sinric Pro)
+
+1. **Sinric Pro Account:** Create a free account at [https://portal.sinric.pro](https://portal.sinric.pro).
+2. **Device Creation:**
+   * Create a device of type **DimSwitch** (or custom template with `Power` and `Power Level` capabilities) named **`Smart Fan`**.
+   * Copy your **App Key**, **App Secret**, and **Device ID** into `src/main.cpp`.
+3. **Amazon Alexa Skill:**
+   * In the **Amazon Alexa App**, navigate to **More** $\rightarrow$ **Skills & Games**.
+   * Search for **Sinric Pro**, enable the skill, and log in with your Sinric Pro account.
+   * Run device discovery to find **`Smart Fan`**.
+
+---
+
+## 6. Live Verification & Testing Results
+
+### Test 1: Physical Push Button Actuation $\rightarrow$ Cloud Sync
+
+```text
+[STATUS] WiFi: 192.168.1.121 | Cloud: ONLINE | Fan PowerLevel: 0%
+
+[BTN] Low Speed Button (GPIO 5) Pressed!
+[HW] Fan Speed: LOW (33%) -> RELAY 1 (GPIO 16) ON
+[CLOUD] Published reported powerlevel: 33%
+
+[BTN] Normal Speed Button (GPIO 6) Pressed!
+[HW] Fan Speed: NORMAL (66%) -> RELAY 2 (GPIO 17) ON
+[CLOUD] Published reported powerlevel: 66%
+
+[BTN] High Speed Button (GPIO 7) Pressed!
+[HW] Fan Speed: HIGH (100%) -> RELAY 3 (GPIO 18) ON
+[CLOUD] Published reported powerlevel: 100%
+
+[BTN] Stop Button (GPIO 4) Pressed!
+[HW] Fan Speed: OFF (0%) -> ALL RELAYS OFF
+[CLOUD] Published reported powerlevel: 0%
+```
+
+---
+
+### Test 2: Alexa Voice Directives $\rightarrow$ Hardware Actuation
+
+1. **"Alexa, set Smart Fan to 20 percent"**
+   ```text
+   [ALEXA] SetPowerLevel Directive: 20%
+   [HW] Fan Speed: LOW (33%) -> RELAY 1 (GPIO 16) ON
+   [STATUS] WiFi: 192.168.1.121 | Cloud: ONLINE | Fan PowerLevel: 33%
+   ```
+2. **"Alexa, set Smart Fan to 50 percent"**
+   ```text
+   [ALEXA] SetPowerLevel Directive: 50%
+   [HW] Fan Speed: NORMAL (66%) -> RELAY 2 (GPIO 17) ON
+   ```
+3. **"Alexa, turn off Smart Fan"**
+   ```text
+   [ALEXA] PowerState Directive: OFF
+   [HW] Fan Speed: OFF (0%) -> ALL RELAYS OFF
+   [STATUS] WiFi: 192.168.1.121 | Cloud: ONLINE | Fan PowerLevel: 0%
+   ```
+
+---
+
+## 7. How to Run the Software
+
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/mccdz1/BCA152-Voice-Controlled-SmartFan.git
+   ```
+2. Open the cloned folder in **VS Code**.
+3. Install the **PlatformIO IDE** extension.
+4. Plug the **ESP32-S3** board into your computer via USB-C.
+5. Click the **Upload (`→`)** button on the bottom status bar.
+6. Click the **Serial Monitor (`🔌`)** button to view live telemetry at `115200` baud.
+
+---
