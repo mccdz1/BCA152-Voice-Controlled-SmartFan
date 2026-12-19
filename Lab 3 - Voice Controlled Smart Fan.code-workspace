@@ -1,0 +1,72 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "C_Cpp.default.configurationProvider": "platformio.platformio-ide",
+    "files.associations": {
+      "*.h": "c"
+    },
+    "files.exclude": {
+      "**/.pio": true,
+      "**/managed_components": true,
+      "**/__pycache__": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "platformio.platformio-ide",
+      "ms-vscode.cpptools"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Build Lab 3 (buttons only)",
+        "type": "process",
+        "command": "pio",
+        "osx": {
+          "command": "${env:HOME}/.platformio/penv/bin/pio"
+        },
+        "args": [
+          "run",
+          "-e",
+          "lab3_s3"
+        ],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        },
+        "problemMatcher": "$gcc"
+      },
+      {
+        "label": "Run Lab 3 offline checks",
+        "type": "process",
+        "command": "sh",
+        "args": [
+          "tests/run.sh"
+        ],
+        "group": "test",
+        "dependsOn": "Build Lab 3 (buttons only)",
+        "problemMatcher": []
+      },
+      {
+        "label": "Build Lab 3 with AWS",
+        "type": "process",
+        "command": "pio",
+        "osx": {
+          "command": "${env:HOME}/.platformio/penv/bin/pio"
+        },
+        "args": [
+          "run",
+          "-e",
+          "lab3_s3_aws"
+        ],
+        "problemMatcher": "$gcc"
+      }
+    ]
+  }
+}
