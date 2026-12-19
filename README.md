@@ -1,4 +1,4 @@
-# BCA152: Voice-Controlled Smart Fan (ESP32-S3 & Alexa)
+# BCA152: Voice-Controlled Smart Fan (ESP32 S3 & Alexa)
 
 An IoT-enabled Voice-Controlled Smart Fan breadboard prototype developed for **BCA152** (based on Chapter 12 of *Internet of Things with ESP32* by Packt Publishing). 
 
